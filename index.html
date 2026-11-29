@@ -93,6 +93,20 @@
         .consulta-webgis label, .consulta-webgis p { display: block; margin: 6px 0; color: #65747c; font-size: 11px; line-height: 1.4; }
         .consulta-webgis input { width: 100%; box-sizing: border-box; margin: 3px 0 7px; border: 1px solid #cbd5d9; border-radius: 4px; padding: 8px; color: #34434c; font: inherit; }
         .consulta-webgis-result { margin-top: 7px; padding: 9px; border-radius: 5px; background: #f3f6fb; color: #34434c; font-size: 12px; line-height: 1.45; }
+        .field-agent { background: #fff; border: 1px solid #d6e0e4; border-left: 4px solid #326b87; border-radius: 7px; padding: 12px; margin: 8px 0 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); color: #34434c; font-size: 12px; }
+        .field-agent h4 { margin: 2px 0 6px; color: #234333; font-size: 15px; }
+        .field-agent p { color: #65747c; font-size: 11px; line-height: 1.45; }
+        .field-agent label { display: block; margin: 8px 0 3px; color: #52616a; font-size: 11px; font-weight: 600; }
+        .field-agent input, .field-agent select, .field-agent textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5d9; border-radius: 4px; padding: 7px; color: #34434c; font: inherit; font-size: 12px; }
+        .field-agent textarea { min-height: 64px; resize: vertical; }
+        .field-agent .field-agent-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .field-agent button { border: 0; border-radius: 5px; padding: 8px 10px; background: #326b87; color: #fff; font: inherit; font-weight: 600; cursor: pointer; margin: 8px 5px 3px 0; }
+        .field-agent button:disabled { background: #9aa9a1; cursor: not-allowed; }
+        .field-agent button.field-agent-delete { background: #7b4b4b; padding: 5px 8px; font-size: 10px; }
+        .field-agent-result { margin: 8px 0; padding: 9px; border-radius: 5px; background: #f3f6fb; line-height: 1.45; }
+        .field-agent-list { margin-top: 10px; }
+        .field-inspection { border-top: 1px solid #e7ecee; padding: 8px 0; line-height: 1.45; }
+        .field-inspection strong { color: #234333; }
         .insight-card details { margin-top: 9px; border-top: 1px solid #e7ecee; padding-top: 8px; }
         .insight-card summary { cursor: pointer; color: #466052; font-size: 11px; font-weight: 600; }
         .insight-card details p { margin-bottom: 0; color: #65747c; font-size: 11px; }
@@ -245,8 +259,52 @@
                 </div>
                 <details>
                     <summary>Regras e limites</summary>
-                    <p>Compara as duas observações mensais válidas mais recentes do NDVI no período escolhido. Uma queda de 0,10 ou mais gera um sinal para verificar; uma diferença menor que 0,10 é descrita como pequena. Se houver mais de dois meses entre as observações, o painel pede revisar a cobertura e não classifica a tendência. Também calcula a média dos valores mensais válidos nos seis meses até o fim do período selecionado; meses sem dados não são estimados. Esses sinais não são diagnóstico de saúde ou produtividade.</p>
+                    <p>Compara as duas observações mensais válidas mais recentes do NDVI no período escolhido. Uma queda de 0,10 ou mais gera um sinal para verificar; uma diferença menor que 0,10 é descrita como pequena. Se houver mais de dois meses entre as observações, o painel pede revisar a cobertura e não classifica a tendência. São exibidos datas, valores e amostras válidas. Esses sinais não são diagnóstico de saúde ou produtividade.</p>
                 </details>
+            </section>
+            <section class="field-agent" aria-labelledby="fieldAgentTitle">
+                <div class="insight-kicker">REGISTRO DE CAMPO · REGRAS LOCAIS</div>
+                <h4 id="fieldAgentTitle">Vistorias e manutenção</h4>
+                <p>Registre uma visita para o polígono selecionado. O sistema calcula a sobrevivência quando você informar as contagens e sugere verificações conforme os itens observados.</p>
+                <div id="fieldAgentSelectedArea" class="field-agent-result" role="status" aria-live="polite">Selecione um polígono no mapa para registrar uma vistoria.</div>
+                <form id="fieldInspectionForm">
+                    <label for="fieldInspectionDate">Data da vistoria</label>
+                    <input id="fieldInspectionDate" type="date" required>
+                    <div class="field-agent-row">
+                        <div>
+                            <label for="fieldPlantsAssessed">Mudas avaliadas</label>
+                            <input id="fieldPlantsAssessed" type="number" min="0" step="1" inputmode="numeric" placeholder="Opcional">
+                        </div>
+                        <div>
+                            <label for="fieldPlantsAlive">Mudas vivas</label>
+                            <input id="fieldPlantsAlive" type="number" min="0" step="1" inputmode="numeric" placeholder="Opcional">
+                        </div>
+                    </div>
+                    <label for="fieldInvasiveLevel">Plantas invasoras</label>
+                    <select id="fieldInvasiveLevel">
+                        <option value="nao_avaliado">Não avaliado</option><option value="nao_observado">Não observado</option>
+                        <option value="baixo">Baixo</option><option value="moderado">Moderado</option><option value="alto">Alto</option>
+                    </select>
+                    <label for="fieldDamage">Dano observado</label>
+                    <select id="fieldDamage">
+                        <option value="nao_avaliado">Não avaliado</option><option value="nenhum">Nenhum observado</option>
+                        <option value="fogo">Fogo ou fumaça</option><option value="seca">Sinais de seca</option>
+                        <option value="erosao">Erosão</option><option value="pragas">Pragas ou doença</option>
+                        <option value="fisico">Dano físico</option><option value="outro">Outro</option>
+                    </select>
+                    <label for="fieldAction">Serviço realizado ou necessário</label>
+                    <select id="fieldAction">
+                        <option value="nenhum">Nenhum registrado</option><option value="invasoras">Controle de invasoras</option>
+                        <option value="replantio">Replantio</option><option value="irrigacao">Irrigação</option>
+                        <option value="protecao">Proteção ou cerca</option><option value="aceiro">Manutenção de aceiro</option><option value="outro">Outro</option>
+                    </select>
+                    <label for="fieldNotes">Observações</label>
+                    <textarea id="fieldNotes" maxlength="600" placeholder="Descreva o que foi observado ou realizado"></textarea>
+                    <button id="saveFieldInspection" type="submit" disabled>Salvar vistoria neste navegador</button>
+                    <button id="exportFieldInspections" type="button">Exportar cópia dos registros</button>
+                </form>
+                <div id="fieldInspectionSummary" class="field-agent-result" role="status" aria-live="polite">Os registros ficam salvos somente neste navegador e dispositivo. Exporte uma cópia de segurança regularmente.</div>
+                <div id="fieldInspectionList" class="field-agent-list" aria-live="polite"></div>
             </section>
             <p style="font-size: 11px; color: #666; margin-top: -10px; margin-bottom: 20px;">
                 Clique em um Polígono de Área no mapa para gerar a série temporal de NDVI.
@@ -282,6 +340,9 @@
         var areaInsightRequestId = 0;
         var areaInsightContext = { name: '', observations: null, period: null };
         var selectedInsightFeature = null;
+        var FIELD_INSPECTIONS_STORAGE_KEY = 'webgis-field-inspections-v1';
+        var fieldInspections = [];
+        var fieldStorageAvailable = true;
 
         // ============================================================
         // 2. MAPA E BASEMAPS
@@ -777,33 +838,6 @@
             return (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth();
         }
 
-        function mediaNdviUltimosSeisMeses(observations, period) {
-            var endMonth = period && period.to ? String(period.to).slice(0, 7) : document.getElementById('periodTo').value;
-            if (!/^\d{4}-\d{2}$/.test(endMonth)) return null;
-            var endParts = endMonth.split('-').map(Number);
-            var startDate = new Date(Date.UTC(endParts[0], endParts[1] - 6, 1));
-            var startMonth = startDate.getUTCFullYear() + '-' + String(startDate.getUTCMonth() + 1).padStart(2, '0');
-            var monthlyValues = {};
-            observations.forEach(function(item) {
-                var month = String(item.date).slice(0, 7);
-                var ndvi = valorIndiceValido(item, 'ndvi');
-                if (/^\d{4}-\d{2}$/.test(month) && month >= startMonth && month <= endMonth && ndvi !== null) {
-                    if (!monthlyValues[month]) monthlyValues[month] = [];
-                    monthlyValues[month].push(ndvi);
-                }
-            });
-            var monthMeans = Object.keys(monthlyValues).sort().map(function(month) {
-                return monthlyValues[month].reduce(function(sum, value) { return sum + value; }, 0) / monthlyValues[month].length;
-            });
-            if (!monthMeans.length) return { value: null, months: 0, from: startMonth, to: endMonth };
-            return {
-                value: monthMeans.reduce(function(sum, value) { return sum + value; }, 0) / monthMeans.length,
-                months: monthMeans.length,
-                from: startMonth,
-                to: endMonth
-            };
-        }
-
         function renderResumoArea() {
             var container = document.getElementById('areaInsight');
             var context = areaInsightContext;
@@ -821,7 +855,6 @@
             var latest = validNdvi[validNdvi.length - 1];
             var latestNdvi = valorIndiceValido(latest, 'ndvi');
             var previous = validNdvi.length > 1 ? validNdvi[validNdvi.length - 2] : null;
-            var sixMonthMean = mediaNdviUltimosSeisMeses(validNdvi, context.period);
             var lead = document.createElement('p');
             lead.className = 'insight-area-name';
             lead.textContent = context.name || 'Área selecionada';
@@ -850,12 +883,6 @@
                     ? 'valor negativo; pode ocorrer em água, solo exposto ou outras superfícies sem vegetação densa. O índice isolado não identifica a causa.'
                     : 'valor próximo de zero; a resposta espectral isolada não permite caracterizar a cobertura.';
             adicionarLinhaInsight(container, 'NDVI mais recente (' + formatarDataIndice(latest.date) + ')', formatarIndice(latestNdvi) + ' — ' + ndviInterpretation);
-
-            if (sixMonthMean && sixMonthMean.value !== null) {
-                adicionarLinhaInsight(container, 'Média NDVI dos últimos 6 meses', formatarIndice(sixMonthMean.value) + ', calculada com ' + sixMonthMean.months + ' mês(es) com observação válida, de ' + formatarDataIndice(sixMonthMean.from + '-01') + ' a ' + formatarDataIndice(sixMonthMean.to + '-01') + '. Meses sem dados não foram estimados.');
-            } else {
-                adicionarLinhaInsight(container, 'Média NDVI dos últimos 6 meses', 'não há observações válidas no intervalo de ' + (sixMonthMean ? sixMonthMean.from : 'seis meses') + ' a ' + (sixMonthMean ? sixMonthMean.to : 'selecionado') + '.');
-            }
 
             if (previous) {
                 var previousNdvi = valorIndiceValido(previous, 'ndvi');
@@ -900,13 +927,6 @@
             var previous = observations.length > 1 ? observations[observations.length - 2] : null;
             var latestValue = valorIndiceValido(latest, 'ndvi');
             var questionPlain = question.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            if (/media|medio|seis meses|6 meses/.test(questionPlain)) {
-                var average = mediaNdviUltimosSeisMeses(observations, areaInsightContext.period);
-                output.textContent = average && average.value !== null
-                    ? 'A média NDVI dos últimos seis meses de “' + areaInsightContext.name + '” é ' + formatarIndice(average.value) + ', calculada com ' + average.months + ' mês(es) que tiveram observação válida. Meses sem dados não foram estimados.'
-                    : 'Não há observações NDVI válidas nos últimos seis meses do período selecionado para esta área.';
-                return;
-            }
             if (/amostra|pixel|cobertura/.test(questionPlain)) {
                 var samples = Number(latest.validPixels);
                 output.textContent = Number.isFinite(samples)
@@ -1038,6 +1058,194 @@
             }
             if (selectedInsightFeature) gerarGraficoSatveg(areaInsightContext.name || 'Área selecionada', selectedInsightFeature);
         });
+
+        function getSelectedFieldArea() {
+            if (!selectedInsightFeature || !selectedInsightFeature.geometry) return null;
+            var properties = selectedInsightFeature.properties || {};
+            var rawId = selectedInsightFeature.id !== undefined ? selectedInsightFeature.id : properties.FID;
+            if (rawId === undefined || rawId === null) return null;
+            var name = properties.nome || properties.NM_MUN || ('Área ' + String(rawId).padStart(3, '0'));
+            return { id: String(rawId), name: String(name) };
+        }
+
+        function readFieldInspections() {
+            try {
+                var stored = localStorage.getItem(FIELD_INSPECTIONS_STORAGE_KEY);
+                var parsed = stored ? JSON.parse(stored) : [];
+                fieldInspections = Array.isArray(parsed) ? parsed : [];
+            } catch (error) {
+                fieldStorageAvailable = false;
+                fieldInspections = [];
+            }
+        }
+
+        function persistFieldInspections() {
+            try {
+                localStorage.setItem(FIELD_INSPECTIONS_STORAGE_KEY, JSON.stringify(fieldInspections));
+                fieldStorageAvailable = true;
+                return true;
+            } catch (error) {
+                fieldStorageAvailable = false;
+                return false;
+            }
+        }
+
+        function suggestionForInspection(damage, invasive) {
+            var suggestions = [];
+            var damageAdvice = {
+                fogo: 'Fogo/fumaça registrado: faça vistoria da extensão e das mudas afetadas antes de definir a resposta.',
+                seca: 'Sinais de seca registrados: verifique as condições locais e a necessidade de acompanhamento hídrico.',
+                erosao: 'Erosão registrada: verifique os pontos afetados e as condições de drenagem.',
+                pragas: 'Praga/doença registrada: identifique e avalie a extensão antes de escolher o manejo.',
+                fisico: 'Dano físico registrado: verifique a causa e se a proteção da área precisa de reparo.',
+                outro: 'Dano registrado: consulte as observações e programe a verificação necessária.'
+            };
+            if (damageAdvice[damage]) suggestions.push(damageAdvice[damage]);
+            if (invasive === 'moderado' || invasive === 'alto') suggestions.push('Invasoras em nível ' + (invasive === 'alto' ? 'alto' : 'moderado') + ': avaliar e programar controle apropriado para a área.');
+            else if (invasive === 'baixo') suggestions.push('Invasoras em nível baixo: manter acompanhamento nas próximas vistorias.');
+            return suggestions.length ? suggestions.join(' ') : 'Nenhuma ocorrência foi marcada como alerta. Mantenha o calendário de vistorias do projeto.';
+        }
+
+        function renderFieldInspectionList() {
+            var area = getSelectedFieldArea();
+            var areaLabel = document.getElementById('fieldAgentSelectedArea');
+            var summary = document.getElementById('fieldInspectionSummary');
+            var list = document.getElementById('fieldInspectionList');
+            var saveButton = document.getElementById('saveFieldInspection');
+            if (!area) {
+                areaLabel.textContent = 'Selecione um polígono no mapa para registrar uma vistoria.';
+                saveButton.disabled = true;
+                list.textContent = '';
+                summary.textContent = fieldStorageAvailable
+                    ? 'Os registros ficam salvos somente neste navegador e dispositivo. Exporte uma cópia de segurança regularmente.'
+                    : 'O armazenamento local está indisponível neste navegador. Os registros não serão salvos ao fechar ou recarregar a página.';
+                return;
+            }
+            areaLabel.textContent = 'Polígono selecionado: ' + area.name + '. As vistorias serão associadas a esta área.';
+            saveButton.disabled = !fieldStorageAvailable;
+            var records = fieldInspections.filter(function(record) { return record.areaId === area.id; })
+                .sort(function(a, b) { return String(b.date).localeCompare(String(a.date)); });
+            summary.textContent = records.length + ' vistoria(s) salva(s) para ' + area.name + '.' +
+                (fieldStorageAvailable ? ' Dados guardados somente neste navegador e dispositivo.' : ' Atenção: o armazenamento local está indisponível.');
+            while (list.firstChild) list.removeChild(list.firstChild);
+            if (!records.length) {
+                var empty = document.createElement('p');
+                empty.textContent = 'Ainda não há vistorias registradas para este polígono.';
+                list.appendChild(empty);
+                return;
+            }
+            records.forEach(function(record) {
+                var card = document.createElement('div');
+                card.className = 'field-inspection';
+                var title = document.createElement('strong');
+                title.textContent = 'Vistoria de ' + formatarDataIndice(record.date);
+                card.appendChild(title);
+                var details = [];
+                if (Number.isFinite(record.plantsAssessed) && Number.isFinite(record.plantsAlive)) {
+                    details.push('Mudas vivas: ' + record.plantsAlive + '/' + record.plantsAssessed +
+                        (record.plantsAssessed > 0 ? ' (' + (record.plantsAlive / record.plantsAssessed * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%)' : ''));
+                }
+                if (record.invasiveLabel && !['Não avaliado', 'Não observado'].includes(record.invasiveLabel)) details.push('Invasoras: ' + record.invasiveLabel.toLowerCase());
+                if (record.damageLabel && !['Não avaliado', 'Nenhum observado'].includes(record.damageLabel)) details.push('Dano: ' + record.damageLabel.toLowerCase());
+                if (record.actionLabel && record.actionLabel !== 'Nenhum registrado') details.push('Serviço: ' + record.actionLabel.toLowerCase());
+                var detailLine = document.createElement('div');
+                detailLine.textContent = details.length ? details.join(' · ') : 'Sem contagens ou ocorrências adicionais informadas.';
+                card.appendChild(detailLine);
+                if (record.notes) {
+                    var note = document.createElement('div');
+                    note.textContent = 'Observações: ' + record.notes;
+                    card.appendChild(note);
+                }
+                var recommendation = document.createElement('div');
+                recommendation.textContent = 'Próximo passo sugerido: ' + record.recommendation;
+                card.appendChild(recommendation);
+                var deleteButton = document.createElement('button');
+                deleteButton.type = 'button';
+                deleteButton.className = 'field-agent-delete';
+                deleteButton.textContent = 'Excluir esta vistoria';
+                deleteButton.addEventListener('click', function() {
+                    if (!window.confirm('Excluir a vistoria de ' + formatarDataIndice(record.date) + ' de ' + area.name + '?')) return;
+                    fieldInspections = fieldInspections.filter(function(item) { return item.id !== record.id; });
+                    if (!persistFieldInspections()) {
+                        summary.textContent = 'Não foi possível atualizar o armazenamento local.';
+                        return;
+                    }
+                    renderFieldInspectionList();
+                });
+                card.appendChild(deleteButton);
+                list.appendChild(card);
+            });
+        }
+
+        document.getElementById('fieldInspectionDate').value = dataLocalHoje();
+        document.getElementById('fieldInspectionForm').addEventListener('submit', function(event) {
+            event.preventDefault();
+            var area = getSelectedFieldArea();
+            var status = document.getElementById('fieldInspectionSummary');
+            if (!area) { status.textContent = 'Selecione um polígono antes de salvar a vistoria.'; return; }
+            var assessedInput = document.getElementById('fieldPlantsAssessed').value;
+            var aliveInput = document.getElementById('fieldPlantsAlive').value;
+            var plantsAssessed = assessedInput === '' ? null : Number(assessedInput);
+            var plantsAlive = aliveInput === '' ? null : Number(aliveInput);
+            if ((plantsAssessed === null) !== (plantsAlive === null)) {
+                status.textContent = 'Para calcular a sobrevivência, preencha as duas contagens ou deixe ambas em branco.';
+                return;
+            }
+            if (plantsAssessed !== null && (!Number.isInteger(plantsAssessed) || !Number.isInteger(plantsAlive) || plantsAssessed < 0 || plantsAlive < 0 || plantsAlive > plantsAssessed)) {
+                status.textContent = 'Confira as contagens: use números inteiros e não informe mais mudas vivas do que avaliadas.';
+                return;
+            }
+            var invasive = document.getElementById('fieldInvasiveLevel').value;
+            var damage = document.getElementById('fieldDamage').value;
+            var action = document.getElementById('fieldAction').value;
+            var record = {
+                id: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8),
+                areaId: area.id,
+                areaName: area.name,
+                date: document.getElementById('fieldInspectionDate').value,
+                plantsAssessed: plantsAssessed,
+                plantsAlive: plantsAlive,
+                invasiveLevel: invasive,
+                invasiveLabel: document.getElementById('fieldInvasiveLevel').selectedOptions[0].text,
+                damage: damage,
+                damageLabel: document.getElementById('fieldDamage').selectedOptions[0].text,
+                action: action,
+                actionLabel: document.getElementById('fieldAction').selectedOptions[0].text,
+                notes: document.getElementById('fieldNotes').value.trim(),
+                recommendation: suggestionForInspection(damage, invasive),
+                createdAt: new Date().toISOString()
+            };
+            fieldInspections.push(record);
+            if (!persistFieldInspections()) {
+                fieldInspections.pop();
+                status.textContent = 'O navegador não conseguiu salvar. Exporte ou remova dados locais antigos antes de tentar novamente.';
+                return;
+            }
+            document.getElementById('fieldPlantsAssessed').value = '';
+            document.getElementById('fieldPlantsAlive').value = '';
+            document.getElementById('fieldInvasiveLevel').value = 'nao_avaliado';
+            document.getElementById('fieldDamage').value = 'nao_avaliado';
+            document.getElementById('fieldAction').value = 'nenhum';
+            document.getElementById('fieldNotes').value = '';
+            renderFieldInspectionList();
+        });
+        document.getElementById('exportFieldInspections').addEventListener('click', function() {
+            if (!fieldInspections.length) {
+                document.getElementById('fieldInspectionSummary').textContent = 'Ainda não há vistorias para exportar.';
+                return;
+            }
+            var blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), inspections: fieldInspections }, null, 2)], { type: 'application/json;charset=utf-8' });
+            var downloadUrl = URL.createObjectURL(blob);
+            var link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = 'vistorias-webgis-' + dataLocalHoje() + '.json';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(downloadUrl);
+        });
+        readFieldInspections();
+        renderFieldInspectionList();
         definirPeriodoPadrao();
         gerarGraficoSatveg('Aguardando seleção de área...');
         function onAreaClick(feature, layer) {
@@ -1045,9 +1253,11 @@
                 var nome = (feature.properties && (feature.properties.nome || feature.properties.NM_MUN)) ? (feature.properties.nome || feature.properties.NM_MUN) : "Área Selecionada";
                 selectedInsightFeature = feature;
                 gerarGraficoSatveg(nome, feature);
+                renderFieldInspectionList();
                 L.DomEvent.stopPropagation(e);
             });
         }
     </script>
 </body>
 </html>
+
