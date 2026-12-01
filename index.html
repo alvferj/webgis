@@ -107,6 +107,14 @@
         .field-agent-list { margin-top: 10px; }
         .field-inspection { border-top: 1px solid #e7ecee; padding: 8px 0; line-height: 1.45; }
         .field-inspection strong { color: #234333; }
+        .fire-alert { background:#fff; border:1px solid #ead8d2; border-left:4px solid #c0392b; border-radius:7px; padding:12px; margin:8px 0 18px; box-shadow:0 1px 3px rgba(0,0,0,.08); color:#34434c; font-size:12px; }
+        .fire-alert h4 { margin:2px 0 6px; color:#782d25; font-size:15px; }
+        .fire-alert p { color:#65747c; font-size:11px; line-height:1.45; }
+        .fire-alert button { border:0; border-radius:5px; padding:8px 10px; background:#a93226; color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+        .fire-alert button:disabled { background:#9aa9a1; cursor:not-allowed; }
+        .fire-alert-result { margin:8px 0; padding:9px; border-radius:5px; background:#fff7f4; line-height:1.45; }
+        .fire-alert-result p { margin:6px 0; }
+        .fire-alert-item { border-top:1px solid #f0e4df; padding:7px 0; }
         .insight-card details { margin-top: 9px; border-top: 1px solid #e7ecee; padding-top: 8px; }
         .insight-card summary { cursor: pointer; color: #466052; font-size: 11px; font-weight: 600; }
         .insight-card details p { margin-bottom: 0; color: #65747c; font-size: 11px; }
@@ -262,6 +270,15 @@
                     <p>Compara as duas observações mensais válidas mais recentes do NDVI no período escolhido. Uma queda de 0,10 ou mais gera um sinal para verificar; uma diferença menor que 0,10 é descrita como pequena. Se houver mais de dois meses entre as observações, o painel pede revisar a cobertura e não classifica a tendência. São exibidos datas, valores e amostras válidas. Esses sinais não são diagnóstico de saúde ou produtividade.</p>
                 </details>
             </section>
+            <section class="fire-alert" aria-labelledby="fireAlertTitle">
+                <div class="insight-kicker">FOCOS DE FOGO · INPE</div>
+                <h4 id="fireAlertTitle">Alertas de fogo</h4>
+                <p>Verifica focos de fogo detectados pelo INPE até 5 km do polígono selecionado, nos dois dias mais recentes disponíveis.</p>
+                <button id="refreshFireAlerts" type="button" disabled>Atualizar focos do INPE</button>
+                <div id="fireAlertSelectedArea" class="fire-alert-result" role="status" aria-live="polite">Selecione um polígono de área no mapa para consultar focos próximos.</div>
+                <div id="fireAlertResults" aria-live="polite"></div>
+                <p>Atualização automática a cada 10 minutos enquanto o painel estiver aberto, além do botão acima. É um alerta visual; não envia mensagens externas. Focos são detecções por satélite com coordenadas aproximadas do pixel e não confirmam sozinhos um incêndio. Os dados consultados não incluem nem enviam seus registros de vistoria. <a href="https://data.inpe.br/queimadas/portal/dados-abertos/" target="_blank" rel="noopener noreferrer">Fonte: Programa Queimadas do INPE</a>.</p>
+            </section>
             <section class="field-agent" aria-labelledby="fieldAgentTitle">
                 <div class="insight-kicker">REGISTRO DE CAMPO · REGRAS LOCAIS</div>
                 <h4 id="fieldAgentTitle">Vistorias e manutenção</h4>
@@ -343,6 +360,12 @@
         var FIELD_INSPECTIONS_STORAGE_KEY = 'webgis-field-inspections-v1';
         var fieldInspections = [];
         var fieldStorageAvailable = true;
+        var INPE_FIRE_DAILY_DIRECTORY = 'https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/';
+        var FIRE_ALERT_RADIUS_KM = 5;
+        var FIRE_ALERT_IMMEDIATE_RADIUS_KM = 1;
+        var fireAlertsCache = { fetchedAt: 0, detections: [], latestDetection: null };
+        var fireAlertRequestId = 0;
+        var fireAlertAutoRefreshTimer = null;
 
         // ============================================================
         // 2. MAPA E BASEMAPS
@@ -427,6 +450,8 @@
         };
 
         var layerControl = L.control.layers(baseMaps, overlayMaps, { collapsed: false }).addTo(map);
+        var fireDetectionsLayer = L.layerGroup();
+        layerControl.addOverlay(fireDetectionsLayer, 'Focos próximos (INPE)');
 
         // Comparação opcional: 2010–2011 à esquerda e 2023–2024 à direita.
         var comparacaoOrtofotosAtiva = false;
@@ -1177,7 +1202,235 @@
             });
         }
 
+        function parsearLinhaCsvFocos(linha) {
+            var valores = [];
+            var atual = '';
+            var entreAspas = false;
+            for (var i = 0; i < linha.length; i++) {
+                var caractere = linha[i];
+                if (caractere === '"') {
+                    if (entreAspas && linha[i + 1] === '"') { atual += '"'; i++; }
+                    else entreAspas = !entreAspas;
+                } else if (caractere === ',' && !entreAspas) {
+                    valores.push(atual.trim()); atual = '';
+                } else atual += caractere;
+            }
+            valores.push(atual.trim());
+            return valores;
+        }
+
+        async function carregarFocosRecentesInpe() {
+            if (Date.now() - fireAlertsCache.fetchedAt < 10 * 60 * 1000) return fireAlertsCache;
+            var directoryResponse = await fetch(INPE_FIRE_DAILY_DIRECTORY, { cache: 'no-store' });
+            if (!directoryResponse.ok) throw new Error('Não foi possível listar os arquivos diários do INPE (HTTP ' + directoryResponse.status + ').');
+            var directoryHtml = await directoryResponse.text();
+            var fileMatches = Array.from(directoryHtml.matchAll(/href=["'](focos_diario_br_(\d{8})\.csv)["']/g));
+            var files = fileMatches.map(function(match) { return { name: match[1], date: match[2] }; })
+                .sort(function(a, b) { return a.date.localeCompare(b.date); }).slice(-2);
+            if (!files.length) throw new Error('O diretório público do INPE não informou arquivos CSV diários disponíveis.');
+
+            var responses = await Promise.all(files.map(async function(file) {
+                var response = await fetch(INPE_FIRE_DAILY_DIRECTORY + file.name, { cache: 'no-store' });
+                if (!response.ok) throw new Error('Falha ao carregar ' + file.name + ' (HTTP ' + response.status + ').');
+                return response.text();
+            }));
+            var cutoff = Date.now() - 48 * 60 * 60 * 1000;
+            var latestAllowed = Date.now() + 60 * 60 * 1000;
+            var byId = new Map();
+            var latestDetection = null;
+            responses.forEach(function(csv) {
+                var lines = csv.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+                if (lines.length < 2) return;
+                var headers = parsearLinhaCsvFocos(lines[0]).map(function(header) { return header.toLowerCase(); });
+                lines.slice(1).forEach(function(line) {
+                    var cells = parsearLinhaCsvFocos(line);
+                    if (cells.length < headers.length) return;
+                    var row = {};
+                    headers.forEach(function(header, index) { row[header] = cells[index]; });
+                    if (!row.lat || !row.lon || !row.data_hora_gmt) return;
+                    var lat = Number(row.lat), lon = Number(row.lon);
+                    var observedAt = new Date(String(row.data_hora_gmt || '').replace(' ', 'T') + 'Z');
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Number.isNaN(observedAt.getTime())) return;
+                    if (observedAt.getTime() < cutoff || observedAt.getTime() > latestAllowed) return;
+                    var detection = {
+                        id: row.id || [row.satelite, row.data_hora_gmt, lat.toFixed(5), lon.toFixed(5)].join('|'),
+                        lat: lat,
+                        lon: lon,
+                        observedAt: observedAt,
+                        satellite: row.satelite || 'Não informado',
+                        municipality: row.municipio || '',
+                        state: row.estado || '',
+                        frp: row.frp ? Number(row.frp) : null
+                    };
+                    byId.set(detection.id, detection);
+                    if (!latestDetection || detection.observedAt > latestDetection) latestDetection = detection.observedAt;
+                });
+            });
+            fireAlertsCache = { fetchedAt: Date.now(), detections: Array.from(byId.values()), latestDetection: latestDetection };
+            return fireAlertsCache;
+        }
+
+        function pontoDentroDoAnelFogo(lon, lat, ring) {
+            var dentro = false;
+            for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                var xi = Number(ring[i][0]), yi = Number(ring[i][1]);
+                var xj = Number(ring[j][0]), yj = Number(ring[j][1]);
+                var cruza = ((yi > lat) !== (yj > lat)) &&
+                    (lon < (xj - xi) * (lat - yi) / ((yj - yi) || Number.EPSILON) + xi);
+                if (cruza) dentro = !dentro;
+            }
+            return dentro;
+        }
+
+        function distanciaPontoSegmentoFogoKm(lon, lat, inicio, fim) {
+            var raioTerraKm = 6371.0088;
+            var rad = Math.PI / 180;
+            var escalaX = raioTerraKm * Math.cos(lat * rad) * rad;
+            var escalaY = raioTerraKm * rad;
+            var ax = (Number(inicio[0]) - lon) * escalaX;
+            var ay = (Number(inicio[1]) - lat) * escalaY;
+            var bx = (Number(fim[0]) - lon) * escalaX;
+            var by = (Number(fim[1]) - lat) * escalaY;
+            var dx = bx - ax, dy = by - ay;
+            var comprimento2 = dx * dx + dy * dy;
+            var t = comprimento2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / comprimento2)) : 0;
+            return Math.sqrt(Math.pow(ax + t * dx, 2) + Math.pow(ay + t * dy, 2));
+        }
+
+        function distanciaFocoAAreaKm(lon, lat, geometry) {
+            if (!geometry || !geometry.coordinates) return Infinity;
+            var polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+            var menorDistancia = Infinity;
+            polygons.forEach(function(polygon) {
+                if (polygon.length && pontoDentroDoAnelFogo(lon, lat, polygon[0]) &&
+                    !polygon.slice(1).some(function(hole) { return pontoDentroDoAnelFogo(lon, lat, hole); })) {
+                    menorDistancia = 0;
+                    return;
+                }
+                polygon.forEach(function(ring) {
+                    for (var i = 0; i < ring.length - 1; i++) {
+                        menorDistancia = Math.min(menorDistancia, distanciaPontoSegmentoFogoKm(lon, lat, ring[i], ring[i + 1]));
+                    }
+                });
+            });
+            return menorDistancia;
+        }
+
+        function criarPreFiltroFogo(feature, raioKm) {
+            var bounds = L.geoJSON(feature).getBounds();
+            if (!bounds.isValid()) return function() { return false; };
+            var margemLat = raioKm / 110.574;
+            var latitudeMedia = (bounds.getNorth() + bounds.getSouth()) / 2;
+            var margemLon = raioKm / Math.max(1, 111.320 * Math.cos(latitudeMedia * Math.PI / 180));
+            return function(detection) {
+                return detection.lat >= bounds.getSouth() - margemLat && detection.lat <= bounds.getNorth() + margemLat &&
+                    detection.lon >= bounds.getWest() - margemLon && detection.lon <= bounds.getEast() + margemLon;
+            };
+        }
+
+        function formatarDataHoraFogo(date) {
+            return new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', dateStyle: 'short', timeStyle: 'short' }).format(date) + ' UTC';
+        }
+
+        function renderizarFocosNoMapa(detections) {
+            fireDetectionsLayer.clearLayers();
+            detections.slice(0, 500).forEach(function(detection) {
+                var marker = L.circleMarker([detection.lat, detection.lon], {
+                    radius: 7, color: '#fff', weight: 1.5, fillColor: '#d73027', fillOpacity: 0.95
+                });
+                var popup = document.createElement('div');
+                var title = document.createElement('strong');
+                title.textContent = 'Foco detectado pelo INPE';
+                popup.appendChild(title);
+                [
+                    'Data/hora: ' + formatarDataHoraFogo(detection.observedAt),
+                    'Satélite: ' + detection.satellite,
+                    'Distância ao polígono: ' + detection.distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' km',
+                    detection.municipality ? 'Município: ' + detection.municipality + (detection.state ? ' / ' + detection.state : '') : '',
+                    Number.isFinite(detection.frp) ? 'Potência radiativa (FRP): ' + detection.frp.toLocaleString('pt-BR') : ''
+                ].filter(Boolean).forEach(function(text) {
+                    var line = document.createElement('div'); line.textContent = text; popup.appendChild(line);
+                });
+                marker.bindPopup(popup);
+                fireDetectionsLayer.addLayer(marker);
+            });
+            if (detections.length && !map.hasLayer(fireDetectionsLayer)) fireDetectionsLayer.addTo(map);
+            if (!detections.length && map.hasLayer(fireDetectionsLayer)) map.removeLayer(fireDetectionsLayer);
+        }
+
+        async function atualizarAlertasFogo() {
+            var area = getSelectedFieldArea();
+            var status = document.getElementById('fireAlertSelectedArea');
+            var results = document.getElementById('fireAlertResults');
+            var button = document.getElementById('refreshFireAlerts');
+            var requestId = ++fireAlertRequestId;
+            results.textContent = '';
+            fireDetectionsLayer.clearLayers();
+            if (map.hasLayer(fireDetectionsLayer)) map.removeLayer(fireDetectionsLayer);
+            if (!area || !selectedInsightFeature || !selectedInsightFeature.geometry) {
+                button.disabled = true;
+                status.textContent = 'Selecione um polígono de área no mapa para consultar focos próximos.';
+                if (map.hasLayer(fireDetectionsLayer)) map.removeLayer(fireDetectionsLayer);
+                return;
+            }
+            button.disabled = false;
+            status.textContent = 'Consultando focos recentes do INPE para ' + area.name + '…';
+            try {
+                var data = await carregarFocosRecentesInpe();
+                if (requestId !== fireAlertRequestId) return;
+                var podeEstarProximo = criarPreFiltroFogo(selectedInsightFeature, FIRE_ALERT_RADIUS_KM);
+                var closeDetections = data.detections.filter(podeEstarProximo).map(function(detection) {
+                    return Object.assign({}, detection, { distanceKm: distanciaFocoAAreaKm(detection.lon, detection.lat, selectedInsightFeature.geometry) });
+                }).filter(function(detection) { return detection.distanceKm <= FIRE_ALERT_RADIUS_KM; })
+                    .sort(function(a, b) { return a.distanceKm - b.distanceKm || b.observedAt - a.observedAt; });
+                renderizarFocosNoMapa(closeDetections);
+                if (!closeDetections.length) {
+                    status.textContent = 'Nenhum foco do INPE encontrado até 5 km de ' + area.name + ' nas últimas 48 horas, entre os dados disponíveis.';
+                    return;
+                }
+                var immediate = closeDetections.filter(function(item) { return item.distanceKm <= FIRE_ALERT_IMMEDIATE_RADIUS_KM; }).length;
+                var nearby = closeDetections.length - immediate;
+                var nearest = closeDetections[0];
+                status.textContent = closeDetections.length + ' foco(s) detectado(s) até 5 km de ' + area.name + '. Mais próximo: ' + nearest.distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' km, em ' + formatarDataHoraFogo(nearest.observedAt) + '.';
+                var summary = document.createElement('div');
+                summary.className = 'fire-alert-result';
+                var immediateLine = document.createElement('p');
+                immediateLine.textContent = 'Até 1 km: ' + immediate + ' foco(s).';
+                summary.appendChild(immediateLine);
+                var nearbyLine = document.createElement('p');
+                nearbyLine.textContent = 'De 1 a 5 km: ' + nearby + ' foco(s).';
+                summary.appendChild(nearbyLine);
+                var sourceLine = document.createElement('p');
+                sourceLine.textContent = data.latestDetection ? 'Detecção mais recente incluída: ' + formatarDataHoraFogo(data.latestDetection) + '.' : 'A fonte não informou horário de detecção no intervalo consultado.';
+                summary.appendChild(sourceLine);
+                results.appendChild(summary);
+                closeDetections.slice(0, 10).forEach(function(detection) {
+                    var item = document.createElement('div'); item.className = 'fire-alert-item';
+                    var heading = document.createElement('strong');
+                    heading.textContent = detection.distanceKm <= FIRE_ALERT_IMMEDIATE_RADIUS_KM ? 'Foco a até 1 km' : 'Foco próximo';
+                    item.appendChild(heading);
+                    var detail = document.createElement('div');
+                    detail.textContent = detection.distanceKm.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' km · ' + formatarDataHoraFogo(detection.observedAt) + ' · ' + detection.satellite + (detection.municipality ? ' · ' + detection.municipality : '');
+                    item.appendChild(detail);
+                    results.appendChild(item);
+                });
+                if (closeDetections.length > 10) {
+                    var more = document.createElement('p'); more.textContent = 'Exibindo os 10 focos mais próximos na lista; todos os focos encontrados aparecem no mapa.'; results.appendChild(more);
+                }
+            } catch (error) {
+                if (requestId !== fireAlertRequestId) return;
+                console.error('Falha ao consultar focos do INPE:', error);
+                status.textContent = 'Não foi possível consultar os dados públicos do INPE agora. Tente novamente mais tarde.';
+                var source = document.createElement('p');
+                var link = document.createElement('a');
+                link.href = 'https://data.inpe.br/queimadas/portal/dados-abertos/';
+                link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Abrir dados abertos do Programa Queimadas do INPE';
+                source.appendChild(link); results.appendChild(source);
+            }
+        }
+
         document.getElementById('fieldInspectionDate').value = dataLocalHoje();
+        document.getElementById('refreshFireAlerts').addEventListener('click', atualizarAlertasFogo);
         document.getElementById('fieldInspectionForm').addEventListener('submit', function(event) {
             event.preventDefault();
             var area = getSelectedFieldArea();
@@ -1254,6 +1507,12 @@
                 selectedInsightFeature = feature;
                 gerarGraficoSatveg(nome, feature);
                 renderFieldInspectionList();
+                atualizarAlertasFogo();
+                if (!fireAlertAutoRefreshTimer) {
+                    fireAlertAutoRefreshTimer = window.setInterval(function() {
+                        if (getSelectedFieldArea()) atualizarAlertasFogo();
+                    }, 10 * 60 * 1000);
+                }
                 L.DomEvent.stopPropagation(e);
             });
         }
