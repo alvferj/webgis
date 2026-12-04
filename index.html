@@ -1283,7 +1283,7 @@
 
         async function lerMediaCogChuva(url, bounds) {
             if (!window.GeoTIFF || !GeoTIFF.fromUrl) throw new Error('A biblioteca de leitura de chuva não foi carregada. Atualize a página e tente novamente.');
-            var tiff = await GeoTIFF.fromUrl(url, { cacheSize: 16 });
+            var tiff = await GeoTIFF.fromUrl(url, { cacheSize: 256 });
             var image = await tiff.getImage();
             var origin = image.getOrigin();
             var resolution = image.getResolution();
