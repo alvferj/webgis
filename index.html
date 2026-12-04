@@ -115,6 +115,15 @@
         .fire-alert-result { margin:8px 0; padding:9px; border-radius:5px; background:#fff7f4; line-height:1.45; }
         .fire-alert-result p { margin:6px 0; }
         .fire-alert-item { border-top:1px solid #f0e4df; padding:7px 0; }
+        .rain-context { background:#fff; border:1px solid #d6e0e4; border-left:4px solid #2874a6; border-radius:7px; padding:12px; margin:8px 0 18px; box-shadow:0 1px 3px rgba(0,0,0,.08); color:#34434c; font-size:12px; }
+        .rain-context h4 { margin:2px 0 6px; color:#234333; font-size:15px; }
+        .rain-context p { color:#65747c; font-size:11px; line-height:1.45; }
+        .rain-context button { border:0; border-radius:5px; padding:8px 10px; background:#2874a6; color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+        .rain-context button:disabled { background:#9aa9a1; cursor:not-allowed; }
+        .rain-context-result { margin:8px 0; padding:9px; border-radius:5px; background:#f2f7fa; line-height:1.45; }
+        .rain-context-chart { height:190px; margin:10px 0; }
+        .rain-context-chart canvas { width:100%; height:100%; }
+        .rain-context-months { font-size:11px; line-height:1.5; }
         .insight-card details { margin-top: 9px; border-top: 1px solid #e7ecee; padding-top: 8px; }
         .insight-card summary { cursor: pointer; color: #466052; font-size: 11px; font-weight: 600; }
         .insight-card details p { margin-bottom: 0; color: #65747c; font-size: 11px; }
@@ -270,6 +279,16 @@
                     <p>Compara as duas observações mensais válidas mais recentes do NDVI no período escolhido. Uma queda de 0,10 ou mais gera um sinal para verificar; uma diferença menor que 0,10 é descrita como pequena. Se houver mais de dois meses entre as observações, o painel pede revisar a cobertura e não classifica a tendência. São exibidos datas, valores e amostras válidas. Esses sinais não são diagnóstico de saúde ou produtividade.</p>
                 </details>
             </section>
+            <section class="rain-context" aria-labelledby="rainContextTitle">
+                <div class="insight-kicker">CHUVA E ESTIAGEM · CHIRPS</div>
+                <h4 id="rainContextTitle">Contexto de chuva</h4>
+                <p>Resume os seis meses completos mais recentes: chuva acumulada por mês e períodos de 10 dias com chuva média abaixo de 1 mm/dia.</p>
+                <button id="loadRainContext" type="button" disabled>Consultar chuva (CHIRPS)</button>
+                <div id="rainContextStatus" class="rain-context-result" role="status" aria-live="polite">Selecione um polígono de área para consultar a chuva regional.</div>
+                <div class="rain-context-chart"><canvas id="rainContextChart" aria-label="Chuva acumulada mensal dos últimos seis meses"></canvas></div>
+                <div id="rainContextMonths" class="rain-context-months" aria-live="polite"></div>
+                <p>Fonte: CHIRPS v3, em GeoTIFFs otimizados hospedados pela WFP. O navegador solicita blocos raster da extensão retangular aproximada da área; não envia um pedido com o polígono detalhado nem os registros de vistoria. A resolução é de cerca de 5 km, então os valores são contexto regional, não medição do talhão. Período abaixo de 1 mm/dia é uma regra informativa do painel, não diagnóstico de estiagem. <a href="https://www.chc.ucsb.edu/data/chirps3" target="_blank" rel="noopener noreferrer">Sobre o CHIRPS v3</a> · <a href="https://source.coop/wfp/chirps-dekad" target="_blank" rel="noopener noreferrer">Dados CHIRPS v3 / WFP</a>.</p>
+            </section>
             <section class="fire-alert" aria-labelledby="fireAlertTitle">
                 <div class="insight-kicker">FOCOS DE FOGO · INPE</div>
                 <h4 id="fireAlertTitle">Alertas de fogo</h4>
@@ -338,6 +357,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/gh/digidem/leaflet-side-by-side@2.2.0/leaflet-side-by-side.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
 
     <script>
         // ============================================================
@@ -360,6 +380,10 @@
         var FIELD_INSPECTIONS_STORAGE_KEY = 'webgis-field-inspections-v1';
         var fieldInspections = [];
         var fieldStorageAvailable = true;
+        var CHIRPS_DEKAD_COG_BASE = 'https://data.source.coop/wfp/chirps-dekad/v3.0/';
+        var rainContextRequestId = 0;
+        var rainContextChart = null;
+
         var INPE_FIRE_DAILY_DIRECTORY = 'https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/';
         var FIRE_ALERT_RADIUS_KM = 5;
         var FIRE_ALERT_IMMEDIATE_RADIUS_KM = 1;
@@ -1219,6 +1243,190 @@
             return valores;
         }
 
+        function obterPeriodoChuvaCompleto() {
+            var hoje = new Date();
+            var inicio = new Date(hoje.getFullYear(), hoje.getMonth() - 6, 1);
+            var fim = new Date(hoje.getFullYear(), hoje.getMonth(), 0);
+            return { start: inicio, end: fim };
+        }
+
+        function limitesRetangularesDaArea(feature) {
+            var bounds = L.geoJSON(feature).getBounds();
+            if (!bounds.isValid()) throw new Error('Não foi possível obter a extensão da área selecionada.');
+            return bounds;
+        }
+
+        function criarPeriodosDekadaChuva(period) {
+            var result = [];
+            var monthStart = new Date(period.start.getFullYear(), period.start.getMonth(), 1);
+            while (monthStart <= period.end) {
+                var daysInMonth = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
+                [[1, 10], [11, 20], [21, daysInMonth]].forEach(function(range, index) {
+                    var startDay = range[0], endDay = range[1];
+                    result.push({
+                        year: monthStart.getFullYear(), month: monthStart.getMonth(), dekad: index + 1,
+                        start: new Date(monthStart.getFullYear(), monthStart.getMonth(), startDay),
+                        end: new Date(monthStart.getFullYear(), monthStart.getMonth(), endDay),
+                        days: endDay - startDay + 1
+                    });
+                });
+                monthStart = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1);
+            }
+            return result;
+        }
+
+        function urlCogDekadaChuva(period) {
+            var month = String(period.month + 1).padStart(2, '0');
+            return CHIRPS_DEKAD_COG_BASE + period.year + '/' + month + '/chirps-v3.0.' + period.year + '.' + month + '.' + period.dekad + '.tif';
+        }
+
+        async function lerMediaCogChuva(url, bounds) {
+            if (!window.GeoTIFF || !GeoTIFF.fromUrl) throw new Error('A biblioteca de leitura de chuva não foi carregada. Atualize a página e tente novamente.');
+            var tiff = await GeoTIFF.fromUrl(url, { cacheSize: 16 });
+            var image = await tiff.getImage();
+            var origin = image.getOrigin();
+            var resolution = image.getResolution();
+            var corners = [
+                [(bounds.getWest() - origin[0]) / resolution[0], (bounds.getSouth() - origin[1]) / resolution[1]],
+                [(bounds.getEast() - origin[0]) / resolution[0], (bounds.getNorth() - origin[1]) / resolution[1]]
+            ];
+            var x0 = Math.max(0, Math.floor(Math.min(corners[0][0], corners[1][0])));
+            var y0 = Math.max(0, Math.floor(Math.min(corners[0][1], corners[1][1])));
+            var x1 = Math.min(image.getWidth(), Math.ceil(Math.max(corners[0][0], corners[1][0])));
+            var y1 = Math.min(image.getHeight(), Math.ceil(Math.max(corners[0][1], corners[1][1])));
+            if (x1 <= x0) x1 = Math.min(image.getWidth(), x0 + 1);
+            if (y1 <= y0) y1 = Math.min(image.getHeight(), y0 + 1);
+            if (x1 <= x0 || y1 <= y0) return null;
+            var bands = await image.readRasters({ window: [x0, y0, x1, y1], samples: [0] });
+            var values = bands[0] || bands;
+            var sum = 0, count = 0;
+            for (var i = 0; i < values.length; i++) {
+                var value = Number(values[i]);
+                if (Number.isFinite(value) && value > -9000) { sum += value; count++; }
+            }
+            return count ? sum / count : null;
+        }
+
+        async function consultarDadosChuva(feature, period) {
+            var bounds = limitesRetangularesDaArea(feature);
+            var intervals = criarPeriodosDekadaChuva(period);
+            var results = [];
+            for (var start = 0; start < intervals.length; start += 3) {
+                var group = intervals.slice(start, start + 3);
+                var groupResults = await Promise.all(group.map(async function(interval) {
+                    var url = urlCogDekadaChuva(interval);
+                    var mean = await lerMediaCogChuva(url, bounds);
+                    return Object.assign({}, interval, { mm: mean });
+                }));
+                results = results.concat(groupResults);
+            }
+            return results;
+        }
+
+        function montarResumoMensalChuva(data, period) {
+            var months = [];
+            var cursor = new Date(period.start.getFullYear(), period.start.getMonth(), 1);
+            while (cursor <= period.end) {
+                months.push({ year: cursor.getFullYear(), month: cursor.getMonth(), total: 0, periods: 0, lowRainPeriods: 0 });
+                cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+            }
+            data.forEach(function(item) {
+                if (!Number.isFinite(item.mm) || item.mm < 0) return;
+                var month = months.find(function(entry) { return entry.year === item.start.getFullYear() && entry.month === item.start.getMonth(); });
+                if (!month) return;
+                month.total += item.mm;
+                month.periods++;
+                if (item.mm / item.days < 1) month.lowRainPeriods++;
+            });
+            var validData = data.filter(function(item) { return Number.isFinite(item.mm) && item.mm >= 0; });
+            if (!validData.length) throw new Error('Não há observações válidas de chuva nesse período para esta extensão.');
+            var trailingLowRainPeriods = 0;
+            for (var i = data.length - 1; i >= 0; i--) {
+                if (!Number.isFinite(data[i].mm) || data[i].mm < 0) break;
+                if (data[i].mm / data[i].days >= 1) break;
+                trailingLowRainPeriods++;
+            }
+            return {
+                months: months,
+                total: months.reduce(function(sum, month) { return sum + month.total; }, 0),
+                trailingLowRainPeriods: trailingLowRainPeriods,
+                lastDate: validData[validData.length - 1].end
+            };
+        }
+
+        function renderizarContextoChuva(summary, areaName, period) {
+            var status = document.getElementById('rainContextStatus');
+            var monthsEl = document.getElementById('rainContextMonths');
+            var labels = summary.months.map(function(month) { return new Intl.DateTimeFormat('pt-BR', { month: 'short', year: '2-digit' }).format(new Date(month.year, month.month, 1)); });
+            var values = summary.months.map(function(month) { return month.periods ? Number(month.total.toFixed(1)) : null; });
+            if (rainContextChart) rainContextChart.destroy();
+            rainContextChart = new Chart(document.getElementById('rainContextChart').getContext('2d'), {
+                type: 'bar', data: { labels: labels, datasets: [{ label: 'Chuva acumulada (mm)', data: values, backgroundColor: 'rgba(40,116,166,.68)', borderColor: '#2874a6', borderWidth: 1 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: function(context) { return context.parsed.y.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm'; } } } }, scales: { y: { beginAtZero: true, title: { display: true, text: 'mm acumulados' } } } }
+            });
+            var latest = summary.months[summary.months.length - 1];
+            status.textContent = areaName + ': ' + summary.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm somados no período (' + formatarDataIndice(period.start.toISOString().slice(0, 10)) + ' a ' + formatarDataIndice(period.end.toISOString().slice(0, 10)) + '). Último intervalo recebido termina em ' + new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(summary.lastDate) + '. No último mês: ' + (latest && latest.periods ? latest.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm' : 'sem observações válidas') + '. Sequência final de intervalos de 10 dias abaixo de 1 mm/dia em média: ' + summary.trailingLowRainPeriods + '.';
+            monthsEl.textContent = summary.months.map(function(month, index) {
+                return labels[index] + ': ' + (month.periods ? month.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm; ' + month.lowRainPeriods + '/3 períodos com média <1 mm/dia (' + month.periods + '/3 observações)' : 'sem observações válidas') + '.';
+            }).join(' ');
+        }
+
+        async function atualizarContextoChuva() {
+            var button = document.getElementById('loadRainContext');
+            var status = document.getElementById('rainContextStatus');
+            var monthsEl = document.getElementById('rainContextMonths');
+            if (!selectedInsightFeature || !selectedInsightFeature.geometry) {
+                button.disabled = true;
+                status.textContent = 'Selecione um polígono de área para consultar a chuva regional.';
+                return;
+            }
+            button.disabled = true;
+            monthsEl.textContent = '';
+            var requestId = ++rainContextRequestId;
+            var area = getSelectedFieldArea();
+            var period = obterPeriodoChuvaCompleto();
+            var areaName = area ? area.name : (areaInsightContext.name || 'Área selecionada');
+            var bounds = L.geoJSON(selectedInsightFeature).getBounds();
+            var startText = period.start.toISOString().slice(0, 10);
+            var endText = period.end.toISOString().slice(0, 10);
+            var cacheKey = [bounds.toBBoxString(), startText, endText].join('|');
+            status.textContent = 'Consultando CHIRPS para ' + areaName + ' (' + startText + ' a ' + endText + ')…';
+            try {
+                var cached = rainContextCache[cacheKey];
+                var summary = cached && Date.now() - cached.fetchedAt < 6 * 60 * 60 * 1000 ? cached.summary : null;
+                if (!summary) {
+                    var dekadalRainfall = await consultarDadosChuva(selectedInsightFeature, period);
+                    summary = montarResumoMensalChuva(dekadalRainfall, period);
+                    rainContextCache[cacheKey] = { fetchedAt: Date.now(), summary: summary };
+                }
+                if (requestId !== rainContextRequestId) return;
+                renderizarContextoChuva(summary, areaName, period);
+            } catch (error) {
+                if (requestId !== rainContextRequestId) return;
+                console.error('Falha ao consultar contexto de chuva:', error);
+                status.textContent = 'Não foi possível obter os dados de chuva agora. Tente novamente mais tarde.';
+            } finally {
+                if (requestId === rainContextRequestId) button.disabled = false;
+            }
+        }
+
+        function parsearLinhaCsvFocos(linha) {
+            var valores = [];
+            var atual = '';
+            var entreAspas = false;
+            for (var i = 0; i < linha.length; i++) {
+                var caractere = linha[i];
+                if (caractere === '"') {
+                    if (entreAspas && linha[i + 1] === '"') { atual += '"'; i++; }
+                    else entreAspas = !entreAspas;
+                } else if (caractere === ',' && !entreAspas) {
+                    valores.push(atual.trim()); atual = '';
+                } else atual += caractere;
+            }
+            valores.push(atual.trim());
+            return valores;
+        }
+
         async function carregarFocosRecentesInpe() {
             if (Date.now() - fireAlertsCache.fetchedAt < 10 * 60 * 1000) return fireAlertsCache;
             var directoryResponse = await fetch(INPE_FIRE_DAILY_DIRECTORY, { cache: 'no-store' });
@@ -1431,6 +1639,7 @@
 
         document.getElementById('fieldInspectionDate').value = dataLocalHoje();
         document.getElementById('refreshFireAlerts').addEventListener('click', atualizarAlertasFogo);
+        document.getElementById('loadRainContext').addEventListener('click', atualizarContextoChuva);
         document.getElementById('fieldInspectionForm').addEventListener('submit', function(event) {
             event.preventDefault();
             var area = getSelectedFieldArea();
@@ -1505,7 +1714,12 @@
             layer.on('click', function(e) {
                 var nome = (feature.properties && (feature.properties.nome || feature.properties.NM_MUN)) ? (feature.properties.nome || feature.properties.NM_MUN) : "Área Selecionada";
                 selectedInsightFeature = feature;
+                rainContextRequestId++;
                 gerarGraficoSatveg(nome, feature);
+                if (rainContextChart) { rainContextChart.destroy(); rainContextChart = null; }
+                document.getElementById('loadRainContext').disabled = false;
+                document.getElementById('rainContextStatus').textContent = 'Área selecionada: ' + nome + '. Clique para consultar seis meses completos de chuva regional.';
+                document.getElementById('rainContextMonths').textContent = '';
                 renderFieldInspectionList();
                 atualizarAlertasFogo();
                 if (!fireAlertAutoRefreshTimer) {
