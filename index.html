@@ -1315,8 +1315,13 @@
                 var group = intervals.slice(start, start + 3);
                 var groupResults = await Promise.all(group.map(async function(interval) {
                     var url = urlCogDekadaChuva(interval);
-                    var mean = await lerMediaCogChuva(url, bounds);
-                    return Object.assign({}, interval, { mm: mean });
+                    try {
+                        var mean = await lerMediaCogChuva(url, bounds);
+                        return Object.assign({}, interval, { mm: mean });
+                    } catch (error) {
+                        console.warn('Período CHIRPS indisponível:', url, error);
+                        return Object.assign({}, interval, { mm: null, unavailable: true, errorMessage: error && error.message ? error.message : String(error) });
+                    }
                 }));
                 results = results.concat(groupResults);
             }
@@ -1339,7 +1344,10 @@
                 if (item.mm / item.days < 1) month.lowRainPeriods++;
             });
             var validData = data.filter(function(item) { return Number.isFinite(item.mm) && item.mm >= 0; });
-            if (!validData.length) throw new Error('Não há observações válidas de chuva nesse período para esta extensão.');
+            if (!validData.length) {
+                var failedPeriod = data.find(function(item) { return item.unavailable && item.errorMessage; });
+                throw new Error('Nenhum período CHIRPS pôde ser lido. ' + (failedPeriod ? failedPeriod.errorMessage : 'Não há observações válidas para esta extensão.'));
+            }
             var trailingLowRainPeriods = 0;
             for (var i = data.length - 1; i >= 0; i--) {
                 if (!Number.isFinite(data[i].mm) || data[i].mm < 0) break;
@@ -1349,6 +1357,9 @@
             return {
                 months: months,
                 total: months.reduce(function(sum, month) { return sum + month.total; }, 0),
+                validPeriods: validData.length,
+                expectedPeriods: data.length,
+                unavailablePeriods: data.length - validData.length,
                 trailingLowRainPeriods: trailingLowRainPeriods,
                 lastDate: validData[validData.length - 1].end
             };
@@ -1365,7 +1376,8 @@
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: function(context) { return context.parsed.y.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm'; } } } }, scales: { y: { beginAtZero: true, title: { display: true, text: 'mm acumulados' } } } }
             });
             var latest = summary.months[summary.months.length - 1];
-            status.textContent = areaName + ': ' + summary.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm somados no período (' + formatarDataIndice(period.start.toISOString().slice(0, 10)) + ' a ' + formatarDataIndice(period.end.toISOString().slice(0, 10)) + '). Último intervalo recebido termina em ' + new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(summary.lastDate) + '. No último mês: ' + (latest && latest.periods ? latest.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm' : 'sem observações válidas') + '. Sequência final de intervalos de 10 dias abaixo de 1 mm/dia em média: ' + summary.trailingLowRainPeriods + '.';
+            var coverageText = summary.unavailablePeriods ? ' Dados parciais: ' + summary.validPeriods + ' de ' + summary.expectedPeriods + ' períodos de 10 dias disponíveis; ' + summary.unavailablePeriods + ' sem resposta.' : ' Cobertura completa dos ' + summary.expectedPeriods + ' períodos de 10 dias.';
+            status.textContent = areaName + ': ' + summary.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm somados nos períodos disponíveis entre ' + formatarDataIndice(period.start.toISOString().slice(0, 10)) + ' e ' + formatarDataIndice(period.end.toISOString().slice(0, 10)) + '. Último intervalo recebido termina em ' + new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' }).format(summary.lastDate) + '.' + coverageText + ' No último mês: ' + (latest && latest.periods ? latest.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm' : 'sem observações válidas') + '. Sequência final de intervalos de 10 dias abaixo de 1 mm/dia em média: ' + summary.trailingLowRainPeriods + '.';
             monthsEl.textContent = summary.months.map(function(month, index) {
                 return labels[index] + ': ' + (month.periods ? month.total.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm; ' + month.lowRainPeriods + '/3 períodos com média <1 mm/dia (' + month.periods + '/3 observações)' : 'sem observações válidas') + '.';
             }).join(' ');
@@ -1393,7 +1405,7 @@
             status.textContent = 'Consultando CHIRPS para ' + areaName + ' (' + startText + ' a ' + endText + ')…';
             try {
                 var cached = rainContextCache[cacheKey];
-                var summary = cached && Date.now() - cached.fetchedAt < 6 * 60 * 60 * 1000 ? cached.summary : null;
+                var summary = cached && Date.now() - cached.fetchedAt < (cached.summary.unavailablePeriods ? 30 * 60 * 1000 : 6 * 60 * 60 * 1000) ? cached.summary : null;
                 if (!summary) {
                     var dekadalRainfall = await consultarDadosChuva(selectedInsightFeature, period);
                     summary = montarResumoMensalChuva(dekadalRainfall, period);
@@ -1404,7 +1416,8 @@
             } catch (error) {
                 if (requestId !== rainContextRequestId) return;
                 console.error('Falha ao consultar contexto de chuva:', error);
-                status.textContent = 'Não foi possível obter os dados de chuva agora. Tente novamente mais tarde.';
+                var detail = error && error.message ? error.message : 'erro sem detalhes';
+                status.textContent = 'Não foi possível obter os dados de chuva agora. Detalhe: ' + detail.slice(0, 220);
             } finally {
                 if (requestId === rainContextRequestId) button.disabled = false;
             }
