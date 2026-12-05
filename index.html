@@ -1278,7 +1278,8 @@
 
         function urlCogDekadaChuva(period) {
             var month = String(period.month + 1).padStart(2, '0');
-            return CHIRPS_DEKAD_COG_BASE + period.year + '/' + month + '/chirps-v3.0.' + period.year + '.' + month + '.' + period.dekad + '.tif';
+            var day = String(period.start.getDate()).padStart(2, '0');
+            return CHIRPS_DEKAD_COG_BASE + period.year + '/' + month + '/' + day + '/chirps-v3.0.' + period.year + '.' + month + '.' + period.dekad + '.tif';
         }
 
         async function lerMediaCogChuva(url, bounds) {
