@@ -228,6 +228,40 @@
             font-size: 12px;
             font-weight: 700;
         }
+        /* Alça ampla e visível para mover a comparação diretamente sobre o mapa. */
+        #map .leaflet-sbs-range {
+            z-index: 1001 !important;
+            height: 56px !important;
+            transform: translateY(-50%);
+            pointer-events: none !important;
+            touch-action: none;
+        }
+        #map .leaflet-sbs-range::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 52px;
+            height: 52px;
+            border: 3px solid #176b87;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 2px 9px rgba(0,0,0,.55);
+            cursor: ew-resize;
+            pointer-events: auto;
+        }
+        #map .leaflet-sbs-range::-moz-range-thumb {
+            width: 46px;
+            height: 46px;
+            border: 3px solid #176b87;
+            border-radius: 50%;
+            background: #fff;
+            box-shadow: 0 2px 9px rgba(0,0,0,.55);
+            cursor: ew-resize;
+            pointer-events: auto;
+        }
+        .ortofoto-compare-hint {
+            background: rgba(23,107,135,.95) !important;
+            color: #fff !important;
+        }
     </style>
 </head>
 <body>
@@ -486,7 +520,7 @@
         var etiquetasComparacao = L.control({ position: 'topleft' });
         etiquetasComparacao.onAdd = function() {
             var div = L.DomUtil.create('div', 'ortofoto-compare-labels');
-            div.innerHTML = '<span>← 2010–2011 · EMPLASA</span><span>2023–2024 · IDE-SP →</span>';
+            div.innerHTML = '<span>← 2010–2011 · EMPLASA</span><span>2023–2024 · IDE-SP →</span><span class="ortofoto-compare-hint">Arraste o círculo no divisor</span>';
             return div;
         };
         etiquetasComparacao.addTo(map);
