@@ -647,33 +647,48 @@
         contrasteOrtofotoControl.onAdd = function() {
             var div = L.DomUtil.create('div', 'ortofoto-contrast-control');
             div.style.display = 'none';
-            div.innerHTML = '<strong>Equilibrar contraste</strong>' +
-                '<label for="ortofoto2010Contrast"><span>2010–2011 · EMPLASA</span><output id="ortofoto2010ContrastValue">100%</output></label>' +
+            div.innerHTML = '<strong>Ajuste visual das imagens</strong>' +
+                '<label for="ortofoto2010Brightness"><span>Brilho · 2010–2011</span><output id="ortofoto2010BrightnessValue">100%</output></label>' +
+                '<input id="ortofoto2010Brightness" type="range" min="70" max="130" step="5" value="100" aria-label="Ajustar brilho da ortofoto 2010–2011">' +
+                '<label for="ortofoto2010Contrast"><span>Contraste · 2010–2011</span><output id="ortofoto2010ContrastValue">100%</output></label>' +
                 '<input id="ortofoto2010Contrast" type="range" min="70" max="150" step="5" value="100" aria-label="Ajustar contraste da ortofoto 2010–2011">' +
-                '<label for="ortofoto2023Contrast"><span>2023–2024 · IDE-SP</span><output id="ortofoto2023ContrastValue">100%</output></label>' +
+                '<label for="ortofoto2023Brightness"><span>Brilho · 2023–2024</span><output id="ortofoto2023BrightnessValue">100%</output></label>' +
+                '<input id="ortofoto2023Brightness" type="range" min="70" max="130" step="5" value="100" aria-label="Ajustar brilho da ortofoto 2023–2024">' +
+                '<label for="ortofoto2023Contrast"><span>Contraste · 2023–2024</span><output id="ortofoto2023ContrastValue">100%</output></label>' +
                 '<input id="ortofoto2023Contrast" type="range" min="70" max="150" step="5" value="100" aria-label="Ajustar contraste da ortofoto 2023–2024">' +
-                '<button id="resetOrtofotoContrast" type="button">Redefinir</button>' +
-                '<small>Ajuste visual; não altera as imagens originais.</small>';
+                '<button id="resetOrtofotoContrast" type="button">Redefinir ajustes</button>' +
+                '<small>Ajuste visual para aproximar as imagens; não altera os dados originais.</small>';
             L.DomEvent.disableClickPropagation(div);
             L.DomEvent.disableScrollPropagation(div);
             contrasteOrtofotoEl = div;
 
-            function vincularAjusteContraste(inputId, outputId, camada) {
-                var input = div.querySelector('#' + inputId);
-                var output = div.querySelector('#' + outputId);
-                input.addEventListener('input', function() {
-                    var percent = Number(input.value);
+            function vincularAjusteImagem(prefixo, camada) {
+                var brilho = div.querySelector('#' + prefixo + 'Brightness');
+                var brilhoValor = div.querySelector('#' + prefixo + 'BrightnessValue');
+                var contraste = div.querySelector('#' + prefixo + 'Contrast');
+                var contrasteValor = div.querySelector('#' + prefixo + 'ContrastValue');
+
+                function atualizarImagem() {
+                    var brilhoPercent = Number(brilho.value);
+                    var contrastePercent = Number(contraste.value);
                     var container = camada.getContainer();
-                    if (container) container.style.filter = 'contrast(' + (percent / 100) + ')';
-                    output.value = percent + '%';
-                    output.textContent = percent + '%';
-                });
+                    if (container) {
+                        container.style.filter = 'brightness(' + (brilhoPercent / 100) + ') contrast(' + (contrastePercent / 100) + ')';
+                    }
+                    brilhoValor.value = brilhoPercent + '%';
+                    brilhoValor.textContent = brilhoPercent + '%';
+                    contrasteValor.value = contrastePercent + '%';
+                    contrasteValor.textContent = contrastePercent + '%';
+                }
+
+                brilho.addEventListener('input', atualizarImagem);
+                contraste.addEventListener('input', atualizarImagem);
             }
 
-            vincularAjusteContraste('ortofoto2010Contrast', 'ortofoto2010ContrastValue', ortofoto2010);
-            vincularAjusteContraste('ortofoto2023Contrast', 'ortofoto2023ContrastValue', ortofoto2023);
+            vincularAjusteImagem('ortofoto2010', ortofoto2010);
+            vincularAjusteImagem('ortofoto2023', ortofoto2023);
             div.querySelector('#resetOrtofotoContrast').addEventListener('click', function() {
-                ['ortofoto2010Contrast', 'ortofoto2023Contrast'].forEach(function(id) {
+                ['ortofoto2010Brightness', 'ortofoto2010Contrast', 'ortofoto2023Brightness', 'ortofoto2023Contrast'].forEach(function(id) {
                     var input = div.querySelector('#' + id);
                     input.value = '100';
                     input.dispatchEvent(new Event('input', { bubbles: true }));
