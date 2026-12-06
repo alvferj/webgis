@@ -262,6 +262,30 @@
             background: rgba(23,107,135,.95) !important;
             color: #fff !important;
         }
+        .ortofoto-contrast-control {
+            min-width: 210px;
+            padding: 9px 11px;
+            border: 1px solid rgba(36,55,70,.18);
+            border-radius: 6px;
+            background: rgba(255,255,255,.96);
+            box-shadow: 0 2px 8px rgba(0,0,0,.28);
+            color: #243746;
+            font-size: 12px;
+        }
+        .ortofoto-contrast-control label {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 6px;
+            font-weight: 700;
+        }
+        .ortofoto-contrast-control input {
+            display: block;
+            width: 100%;
+            margin: 0;
+            accent-color: #176b87;
+            cursor: pointer;
+        }
         /* O divisor tem uma área de pega larga; a linha visível continua fina. */
         #map .leaflet-sbs-divider {
             width: 36px !important;
@@ -596,6 +620,28 @@
             divisor.addEventListener('lostpointercapture', encerrarArraste);
         }
 
+        var contrasteOrtofotoControl = L.control({ position: 'topleft' });
+        var contrasteOrtofotoEl = null;
+        contrasteOrtofotoControl.onAdd = function() {
+            var div = L.DomUtil.create('div', 'ortofoto-contrast-control');
+            div.style.display = 'none';
+            div.innerHTML = '<label for="ortofoto2023Contrast"><span>Contraste · 2023–2024</span><output id="ortofoto2023ContrastValue">100%</output></label><input id="ortofoto2023Contrast" type="range" min="70" max="150" step="5" value="100" aria-label="Ajustar contraste da ortofoto 2023–2024">';
+            L.DomEvent.disableClickPropagation(div);
+            L.DomEvent.disableScrollPropagation(div);
+            contrasteOrtofotoEl = div;
+            var input = div.querySelector('#ortofoto2023Contrast');
+            var output = div.querySelector('#ortofoto2023ContrastValue');
+            input.addEventListener('input', function() {
+                var percent = Number(input.value);
+                var container = ortofoto2023.getContainer();
+                if (container) container.style.filter = 'contrast(' + (percent / 100) + ')';
+                output.value = percent + '%';
+                output.textContent = percent + '%';
+            });
+            return div;
+        };
+        contrasteOrtofotoControl.addTo(map);
+
         var comparacaoControl = L.control({ position: 'topleft' });
         comparacaoControl.onAdd = function() {
             var container = L.DomUtil.create('div', 'leaflet-bar');
@@ -618,6 +664,7 @@
                     map.addLayer(ortofoto2023);
                     swipeOrtofotos = L.control.sideBySide(ortofoto2010, ortofoto2023).addTo(map);
                     habilitarArrasteDiretoDivisor(swipeOrtofotos);
+                    if (contrasteOrtofotoEl) contrasteOrtofotoEl.style.display = 'block';
                     etiquetasComparacaoEl.style.display = 'flex';
                     botao.textContent = '× Fechar comparação';
                     botao.title = 'Fechar comparação e restaurar as camadas anteriores';
@@ -629,6 +676,7 @@
                     map.removeLayer(ortofoto2023);
                     if (baseAnteriorComparacao) map.addLayer(baseAnteriorComparacao);
                     if (sentinelAnteriorComparacao) map.addLayer(sentinelHubWMS);
+                    if (contrasteOrtofotoEl) contrasteOrtofotoEl.style.display = 'none';
                     etiquetasComparacaoEl.style.display = 'none';
                     botao.textContent = '↔ Comparar ortofotos';
                     botao.title = 'Ativar comparação deslizante entre 2010–2011 e 2023–2024';
