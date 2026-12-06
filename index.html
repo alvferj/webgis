@@ -625,18 +625,37 @@
         contrasteOrtofotoControl.onAdd = function() {
             var div = L.DomUtil.create('div', 'ortofoto-contrast-control');
             div.style.display = 'none';
-            div.innerHTML = '<label for="ortofoto2023Contrast"><span>Contraste · 2023–2024</span><output id="ortofoto2023ContrastValue">100%</output></label><input id="ortofoto2023Contrast" type="range" min="70" max="150" step="5" value="100" aria-label="Ajustar contraste da ortofoto 2023–2024">';
+            div.innerHTML = '<strong>Equilibrar contraste</strong>' +
+                '<label for="ortofoto2010Contrast"><span>2010–2011 · EMPLASA</span><output id="ortofoto2010ContrastValue">100%</output></label>' +
+                '<input id="ortofoto2010Contrast" type="range" min="70" max="150" step="5" value="100" aria-label="Ajustar contraste da ortofoto 2010–2011">' +
+                '<label for="ortofoto2023Contrast"><span>2023–2024 · IDE-SP</span><output id="ortofoto2023ContrastValue">100%</output></label>' +
+                '<input id="ortofoto2023Contrast" type="range" min="70" max="150" step="5" value="100" aria-label="Ajustar contraste da ortofoto 2023–2024">' +
+                '<button id="resetOrtofotoContrast" type="button">Redefinir</button>' +
+                '<small>Ajuste visual; não altera as imagens originais.</small>';
             L.DomEvent.disableClickPropagation(div);
             L.DomEvent.disableScrollPropagation(div);
             contrasteOrtofotoEl = div;
-            var input = div.querySelector('#ortofoto2023Contrast');
-            var output = div.querySelector('#ortofoto2023ContrastValue');
-            input.addEventListener('input', function() {
-                var percent = Number(input.value);
-                var container = ortofoto2023.getContainer();
-                if (container) container.style.filter = 'contrast(' + (percent / 100) + ')';
-                output.value = percent + '%';
-                output.textContent = percent + '%';
+
+            function vincularAjusteContraste(inputId, outputId, camada) {
+                var input = div.querySelector('#' + inputId);
+                var output = div.querySelector('#' + outputId);
+                input.addEventListener('input', function() {
+                    var percent = Number(input.value);
+                    var container = camada.getContainer();
+                    if (container) container.style.filter = 'contrast(' + (percent / 100) + ')';
+                    output.value = percent + '%';
+                    output.textContent = percent + '%';
+                });
+            }
+
+            vincularAjusteContraste('ortofoto2010Contrast', 'ortofoto2010ContrastValue', ortofoto2010);
+            vincularAjusteContraste('ortofoto2023Contrast', 'ortofoto2023ContrastValue', ortofoto2023);
+            div.querySelector('#resetOrtofotoContrast').addEventListener('click', function() {
+                ['ortofoto2010Contrast', 'ortofoto2023Contrast'].forEach(function(id) {
+                    var input = div.querySelector('#' + id);
+                    input.value = '100';
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                });
             });
             return div;
         };
