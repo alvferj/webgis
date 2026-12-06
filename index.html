@@ -739,7 +739,7 @@
                 if (entry.feature.geometry.type !== 'Point' || !coordinates || coordinates.length < 2) return;
                 var latlng = L.latLng(Number(coordinates[1]), Number(coordinates[0]));
                 map.setView(latlng, Math.max(map.getZoom(), 15));
-                L.circleMarker(latlng, { radius: 13, color: '#17202a', weight: 3, fillColor: '#ffe066', fillOpacity: 0.8 }).addTo(searchHighlightLayer);
+                L.circleMarker(latlng, { pane: 'markerPane', radius: 13, color: '#17202a', weight: 3, fillColor: '#ffe066', fillOpacity: 0.8 }).addTo(searchHighlightLayer);
                 var popupContent = document.createElement('strong');
                 popupContent.textContent = entry.name + (entry.subtitle ? ' · ' + entry.subtitle : '');
                 L.popup().setLatLng(latlng).setContent(popupContent).openOn(map);
