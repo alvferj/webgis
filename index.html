@@ -262,6 +262,27 @@
             background: rgba(23,107,135,.95) !important;
             color: #fff !important;
         }
+        /* O divisor tem uma área de pega larga; a linha visível continua fina. */
+        #map .leaflet-sbs-divider {
+            width: 36px !important;
+            margin-left: -18px !important;
+            background: transparent !important;
+            pointer-events: auto !important;
+            cursor: ew-resize;
+            touch-action: none;
+        }
+        #map .leaflet-sbs-divider::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            width: 4px;
+            transform: translateX(-50%);
+            background: rgba(255,255,255,.96);
+            box-shadow: 0 0 0 1px rgba(0,0,0,.42), 0 0 9px rgba(0,0,0,.58);
+            pointer-events: none;
+        }
     </style>
 </head>
 <body>
@@ -520,12 +541,61 @@
         var etiquetasComparacao = L.control({ position: 'topleft' });
         etiquetasComparacao.onAdd = function() {
             var div = L.DomUtil.create('div', 'ortofoto-compare-labels');
-            div.innerHTML = '<span>← 2010–2011 · EMPLASA</span><span>2023–2024 · IDE-SP →</span><span class="ortofoto-compare-hint">Arraste o círculo no divisor</span>';
+            div.innerHTML = '<span>← 2010–2011 · EMPLASA</span><span>2023–2024 · IDE-SP →</span><span class="ortofoto-compare-hint">Arraste a barra divisória ou o círculo</span>';
             return div;
         };
         etiquetasComparacao.addTo(map);
         var etiquetasComparacaoEl = document.querySelector('.ortofoto-compare-labels');
         map.getContainer().appendChild(etiquetasComparacaoEl);
+        function habilitarArrasteDiretoDivisor(controle) {
+            var divisor = controle && controle._divider;
+            var faixa = controle && controle._range;
+            if (!divisor || !faixa) return;
+
+            var arrastando = false;
+            var ponteiroAtivo = null;
+            var mapaArrastava = false;
+
+            function atualizarPosicao(event) {
+                var limites = map.getContainer().getBoundingClientRect();
+                if (!limites.width) return;
+                var proporcao = Math.max(0, Math.min(1, (event.clientX - limites.left) / limites.width));
+                faixa.value = String(proporcao);
+                faixa.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            function iniciarArraste(event) {
+                if (event.pointerType === 'mouse' && event.button !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                arrastando = true;
+                ponteiroAtivo = event.pointerId;
+                mapaArrastava = map.dragging.enabled();
+                if (mapaArrastava) map.dragging.disable();
+                if (divisor.setPointerCapture) divisor.setPointerCapture(event.pointerId);
+                atualizarPosicao(event);
+            }
+
+            function moverDivisor(event) {
+                if (!arrastando || event.pointerId !== ponteiroAtivo) return;
+                event.preventDefault();
+                atualizarPosicao(event);
+            }
+
+            function encerrarArraste(event) {
+                if (!arrastando || (event && event.pointerId !== ponteiroAtivo)) return;
+                arrastando = false;
+                ponteiroAtivo = null;
+                if (mapaArrastava) map.dragging.enable();
+            }
+
+            divisor.addEventListener('pointerdown', iniciarArraste);
+            divisor.addEventListener('pointermove', moverDivisor);
+            divisor.addEventListener('pointerup', encerrarArraste);
+            divisor.addEventListener('pointercancel', encerrarArraste);
+            divisor.addEventListener('lostpointercapture', encerrarArraste);
+        }
+
         var comparacaoControl = L.control({ position: 'topleft' });
         comparacaoControl.onAdd = function() {
             var container = L.DomUtil.create('div', 'leaflet-bar');
@@ -547,6 +617,7 @@
                     map.addLayer(ortofoto2010);
                     map.addLayer(ortofoto2023);
                     swipeOrtofotos = L.control.sideBySide(ortofoto2010, ortofoto2023).addTo(map);
+                    habilitarArrasteDiretoDivisor(swipeOrtofotos);
                     etiquetasComparacaoEl.style.display = 'flex';
                     botao.textContent = '× Fechar comparação';
                     botao.title = 'Fechar comparação e restaurar as camadas anteriores';
