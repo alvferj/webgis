@@ -329,6 +329,64 @@
             box-shadow: 0 0 0 1px rgba(0,0,0,.42), 0 0 9px rgba(0,0,0,.58);
             pointer-events: none;
         }
+        .map-layer-search {
+            width: 260px;
+            max-width: min(72vw, 300px);
+            padding: 9px;
+            border: 1px solid rgba(36,55,70,.18);
+            border-radius: 6px;
+            background: rgba(255,255,255,.97);
+            box-shadow: 0 2px 8px rgba(0,0,0,.28);
+            color: #243746;
+            font-size: 12px;
+        }
+        .map-layer-search label {
+            display: block;
+            margin: 0 0 5px;
+            font-weight: 700;
+        }
+        .map-layer-search select,
+        .map-layer-search input {
+            width: 100%;
+            box-sizing: border-box;
+            margin-bottom: 6px;
+            padding: 7px;
+            border: 1px solid #b8c5cb;
+            border-radius: 4px;
+            background: #fff;
+            color: #243746;
+            font: inherit;
+        }
+        .map-layer-search-results {
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        .map-layer-search-result {
+            display: block;
+            width: 100%;
+            padding: 7px;
+            border: 0;
+            border-top: 1px solid #e4e9eb;
+            background: transparent;
+            color: #243746;
+            text-align: left;
+            cursor: pointer;
+        }
+        .map-layer-search-result:hover,
+        .map-layer-search-result:focus {
+            background: #eef6f8;
+        }
+        .map-layer-search-result strong,
+        .map-layer-search-result small {
+            display: block;
+        }
+        .map-layer-search-result small,
+        .map-layer-search-status {
+            margin-top: 3px;
+            color: #63727a;
+            font-size: 11px;
+        }
+        .map-layer-search-status { padding: 5px 2px 1px; }
     </style>
 </head>
 <body>
@@ -467,6 +525,8 @@
         var dadosCompletosPlantios = [];
         var camadaPlantiosAtiva = true;
         var layerPlantiosRef = null;
+        var layerMunicipiosRef = null;
+        var searchHighlightLayer = null;
 
         var chartTipo = null;
         var chartContratada = null;
@@ -578,6 +638,118 @@
         var layerControl = L.control.layers(baseMaps, overlayMaps, { collapsed: false }).addTo(map);
         var fireDetectionsLayer = L.layerGroup();
         layerControl.addOverlay(fireDetectionsLayer, 'Focos próximos (INPE)');
+
+        searchHighlightLayer = L.layerGroup().addTo(map);
+        var buscaCamadasControl = L.control({ position: 'topright' });
+        buscaCamadasControl.onAdd = function() {
+            var div = L.DomUtil.create('div', 'map-layer-search');
+            div.innerHTML = '<label for="mapLayerSearchText">Buscar ponto ou município</label>' +
+                '<select id="mapLayerSearchKind" aria-label="Camadas para pesquisar">' +
+                '<option value="all">Pontos e municípios</option>' +
+                '<option value="points">Pontos de plantio</option>' +
+                '<option value="municipalities">Municípios</option></select>' +
+                '<input id="mapLayerSearchText" type="search" placeholder="Digite um nome ou atributo" autocomplete="off" aria-label="Nome ou atributo para pesquisar">' +
+                '<div id="mapLayerSearchResults" class="map-layer-search-results" role="listbox" aria-label="Resultados da pesquisa"></div>' +
+                '<div id="mapLayerSearchStatus" class="map-layer-search-status" role="status" aria-live="polite">Pesquise pelo menos 2 letras.</div>';
+            L.DomEvent.disableClickPropagation(div);
+            L.DomEvent.disableScrollPropagation(div);
+            var input = div.querySelector('#mapLayerSearchText');
+            var kind = div.querySelector('#mapLayerSearchKind');
+            input.addEventListener('input', pesquisarCamadasMapa);
+            kind.addEventListener('change', pesquisarCamadasMapa);
+            return div;
+        };
+        buscaCamadasControl.addTo(map);
+
+        function normalizarTextoBusca(valor) {
+            return String(valor == null ? '' : valor).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        }
+
+        function pesquisarCamadasMapa() {
+            var input = document.getElementById('mapLayerSearchText');
+            var kind = document.getElementById('mapLayerSearchKind');
+            var results = document.getElementById('mapLayerSearchResults');
+            var status = document.getElementById('mapLayerSearchStatus');
+            if (!input || !kind || !results || !status) return;
+            var query = normalizarTextoBusca(input.value);
+            results.replaceChildren();
+            if (query.length < 2) {
+                status.textContent = 'Pesquise pelo menos 2 letras.';
+                return;
+            }
+
+            var entries = [];
+            if (kind.value !== 'municipalities') {
+                (dadosCompletosPlantios || []).forEach(function(feature) {
+                    var props = feature.properties || {};
+                    var name = props.nome || props.Municipio || props.tipo || props.cod || 'Ponto de plantio';
+                    var subtitle = [props.Municipio ? 'Município: ' + props.Municipio : '', props.tipo ? 'Tipo: ' + props.tipo : '', props.cod ? 'Código: ' + props.cod : ''].filter(Boolean).join(' · ');
+                    entries.push({ type: 'points', feature: feature, name: String(name), subtitle: subtitle, properties: props });
+                });
+            }
+            if (kind.value !== 'points' && layerMunicipiosRef) {
+                layerMunicipiosRef.eachLayer(function(layer) {
+                    var feature = layer.feature;
+                    if (!feature) return;
+                    var props = feature.properties || {};
+                    var name = props.NM_MUN || props.nome || props.name || 'Município';
+                    entries.push({ type: 'municipalities', feature: feature, name: String(name), subtitle: 'Município de São Paulo', properties: props });
+                });
+            }
+
+            var matches = entries.filter(function(entry) {
+                var searchable = Object.keys(entry.properties).map(function(key) {
+                    return key + ' ' + String(entry.properties[key] == null ? '' : entry.properties[key]);
+                }).join(' ') + ' ' + entry.name + ' ' + entry.subtitle;
+                return normalizarTextoBusca(searchable).includes(query);
+            }).sort(function(a, b) {
+                var aName = normalizarTextoBusca(a.name), bName = normalizarTextoBusca(b.name);
+                return (aName === query ? -1 : bName === query ? 1 : aName.localeCompare(bName, 'pt-BR'));
+            });
+
+            if (!matches.length) {
+                status.textContent = layerMunicipiosRef ? 'Nenhum resultado encontrado.' : 'Carregando camadas. Tente novamente em instantes.';
+                return;
+            }
+            matches.slice(0, 15).forEach(function(entry) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'map-layer-search-result';
+                button.setAttribute('role', 'option');
+                var title = document.createElement('strong');
+                title.textContent = entry.name + (entry.type === 'points' ? ' · Ponto' : ' · Município');
+                button.appendChild(title);
+                if (entry.subtitle) {
+                    var details = document.createElement('small');
+                    details.textContent = entry.subtitle;
+                    button.appendChild(details);
+                }
+                button.addEventListener('click', function() { selecionarResultadoBusca(entry); });
+                results.appendChild(button);
+            });
+            status.textContent = matches.length > 15 ? 'Mostrando 15 de ' + matches.length + ' resultados.' : matches.length + ' resultado(s).';
+        }
+
+        function selecionarResultadoBusca(entry) {
+            if (!entry || !entry.feature || !entry.feature.geometry) return;
+            searchHighlightLayer.clearLayers();
+            if (entry.type === 'points') {
+                if (layerPlantiosRef && !map.hasLayer(layerPlantiosRef)) map.addLayer(layerPlantiosRef);
+                var coordinates = entry.feature.geometry.coordinates;
+                if (entry.feature.geometry.type !== 'Point' || !coordinates || coordinates.length < 2) return;
+                var latlng = L.latLng(Number(coordinates[1]), Number(coordinates[0]));
+                map.setView(latlng, Math.max(map.getZoom(), 15));
+                L.circleMarker(latlng, { radius: 13, color: '#17202a', weight: 3, fillColor: '#ffe066', fillOpacity: 0.8 }).addTo(searchHighlightLayer);
+                var popupContent = document.createElement('strong');
+                popupContent.textContent = entry.name + (entry.subtitle ? ' · ' + entry.subtitle : '');
+                L.popup().setLatLng(latlng).setContent(popupContent).openOn(map);
+            } else {
+                if (layerMunicipiosRef && !map.hasLayer(layerMunicipiosRef)) map.addLayer(layerMunicipiosRef);
+                var bounds = L.geoJSON(entry.feature).getBounds();
+                if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 11 });
+                L.geoJSON(entry.feature, { style: { color: '#17202a', weight: 4, fillColor: '#ffe066', fillOpacity: 0.12, interactive: false } }).addTo(searchHighlightLayer);
+            }
+        }
 
         // Comparação opcional: 2010–2011 à esquerda e 2023–2024 à direita.
         var comparacaoOrtofotosAtiva = false;
@@ -927,6 +1099,7 @@
                     }
                 });
                 
+                if (layerName === 'Municípios SP') layerMunicipiosRef = layer;
                 layerControl.addOverlay(layer, layerName);
                 if (visibleByDefault) layer.addTo(map);
                 return layer;
