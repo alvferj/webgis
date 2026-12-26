@@ -525,7 +525,7 @@
 
             <div class="info-box">
                 <p><strong>Navegação:</strong> Mova ou dê zoom no mapa para atualizar os gráficos dinâmicos.</p>
-                <p><strong>Sentinel-2:</strong> A data selecionada encerra uma janela de 30 dias consultada na imagem WMS.</p>
+                <p><strong>Sentinel-2:</strong> A data de referência encerra o intervalo de 30 dias usado na imagem NDVI do mapa.</p>
             </div>
         </div>
     </div>
@@ -608,9 +608,8 @@
 
         // Formata e garante o intervalo YYYY-MM-DD/YYYY-MM-DD
         function calcularIntervaloData(dateString) {
-            var dataFim = new Date(dateString);
-            var dataInicio = new Date(dateString);
-            dataInicio.setDate(dataFim.getDate() - 30);
+            var dataFim = new Date(dateString + 'T00:00:00Z');
+            var dataInicio = new Date(dataFim.getTime() - 30 * 86400000);
 
             var formatar = function(d) {
                 var ano = d.getUTCFullYear();
@@ -977,9 +976,10 @@
 
             div.innerHTML = `
                 <label style="font-size: 11px; font-weight: bold; display: block; margin-bottom: 4px; color: #2c3e50;">
-                    🗓 Data final (janela de 30 dias)
+                    🗓 Data de referência do NDVI
                 </label>
-                <input type="date" id="sentinel-date" value="${dataLocalHoje()}" style="font-size: 12px; padding: 3px; border: 1px solid #ccc; border-radius: 4px;">
+                <input type="date" id="sentinel-date" value="${dataLocalHoje()}" max="${dataLocalHoje()}" aria-describedby="sentinel-range" style="font-size: 12px; padding: 3px; border: 1px solid #ccc; border-radius: 4px;">
+                <div id="sentinel-range" aria-live="polite" style="font-size: 11px; color: #52616a; margin-top: 4px;"></div>
             `;
             
             L.DomEvent.disableClickPropagation(div);
@@ -988,11 +988,16 @@
         };
         dateControl.addTo(map);
 
+        function atualizarIntervaloNDVI(dataReferencia) {
+            var intervalo = calcularIntervaloData(dataReferencia);
+            var datas = intervalo.split('/');
+            var formatarDia = function (dia) { return dia.split('-').reverse().join('/'); };
+            document.getElementById('sentinel-range').textContent = 'Consulta de ' + formatarDia(datas[0]) + ' a ' + formatarDia(datas[1]);
+            sentinelHubWMS.setParams({ TIME: intervalo });
+        }
+        atualizarIntervaloNDVI(dataLocalHoje());
         document.getElementById('sentinel-date').addEventListener('change', function(e) {
-            var novaData = e.target.value; // Retorna automaticamente em formato YYYY-MM-DD
-            if (novaData) {
-                sentinelHubWMS.setParams({ TIME: calcularIntervaloData(novaData) });
-            }
+            if (e.target.value && e.target.validity.valid) atualizarIntervaloNDVI(e.target.value);
         });
 
         var legendControl = L.control({ position: 'bottomleft' });
