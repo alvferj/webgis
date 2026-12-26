@@ -32,10 +32,12 @@
         #main { 
             display: flex; 
             flex: 1; 
-            height: calc(100% - 60px); 
+            min-height: 0;
+            position: relative; 
         }
         #map { 
-            flex: 2; 
+            flex: 2;
+            min-width: 0; 
             height: 100%; 
         }
         #sidebar { 
@@ -46,6 +48,21 @@
             background: #ecf0f1; 
             border-left: 2px solid #bdc3c7; 
             min-width: 350px; 
+            padding-top: 54px;
+        }
+        #main.sidebar-collapsed #sidebar { display: none; }
+        #sidebarToggle {
+            position: absolute; top: 10px; right: 10px; z-index: 1100;
+            border: 1px solid #bdc3c7; border-radius: 6px; padding: 8px 12px;
+            background: #fff; color: #2c3e50; font: 600 13px 'Segoe UI', sans-serif;
+            box-shadow: 0 2px 6px rgba(0,0,0,.22); cursor: pointer;
+        }
+        #sidebarToggle:focus-visible { outline: 3px solid #3498db; outline-offset: 2px; }
+        #main.sidebar-collapsed .leaflet-top.leaflet-right { top: 48px; }
+        @media (max-width: 700px) {
+            #header { padding: 9px; }
+            #header h2 { font-size: 17px; }
+            #sidebar { position: absolute; right: 0; top: 0; bottom: 0; width: min(350px, 90vw); min-width: 0; padding: 48px 14px 14px; z-index: 1050; }
         }
         .chart-container { 
             width: 100%; 
@@ -395,6 +412,7 @@
     </div>
     <div id="main">
         <div id="map"></div>
+        <button id="sidebarToggle" type="button" aria-controls="sidebar" aria-expanded="true">Recolher painel ›</button>
         <div id="sidebar">
             <h3>Gráficos Dinâmicos (Área Visível)</h3>
             
@@ -557,6 +575,18 @@
         // 2. MAPA E BASEMAPS
         // ============================================================
         var map = L.map('map').setView([-23.5, -46.5], 7);
+        var sidebarToggle = document.getElementById('sidebarToggle');
+        var mainPanel = document.getElementById('main');
+        function setSidebarCollapsed(collapsed) {
+            mainPanel.classList.toggle('sidebar-collapsed', collapsed);
+            sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+            sidebarToggle.textContent = collapsed ? '‹ Abrir painel' : 'Recolher painel ›';
+            requestAnimationFrame(function () { map.invalidateSize(); });
+        }
+        sidebarToggle.addEventListener('click', function () {
+            setSidebarCollapsed(!mainPanel.classList.contains('sidebar-collapsed'));
+        });
+        if (window.matchMedia('(max-width: 700px)').matches) setSidebarCollapsed(true);
 
         var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -635,7 +665,7 @@
             "Análise Vegetação (Sentinel-2 WMS)": sentinelHubWMS
         };
 
-        var layerControl = L.control.layers(baseMaps, overlayMaps, { collapsed: false }).addTo(map);
+        var layerControl = L.control.layers(baseMaps, overlayMaps, { collapsed: true }).addTo(map);
         var fireDetectionsLayer = L.layerGroup();
         layerControl.addOverlay(fireDetectionsLayer, 'Focos próximos (INPE)');
 
